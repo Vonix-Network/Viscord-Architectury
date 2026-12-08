@@ -878,7 +878,7 @@ public class DiscordManager {
 
     public void updateBotStatus() {
         if (server == null || !ViscordConfigToml.BotStatus.ENABLED.get()) return;
-        Viscord.ASYNC_EXECUTOR.submit(() -> {
+        Viscord.executeAsync(() -> {
             if (discordPlatform.isConnected()) discordPlatform.pushStatus();
             if (fluxerPlatform.isConnected()) fluxerPlatform.pushStatus();
         });
@@ -890,10 +890,11 @@ public class DiscordManager {
         if (server == null || !ViscordConfigToml.BotStatus.ENABLED.get()) return;
         // Coalesce bursts (e.g. mass-join) into a single update
         if (!statusUpdatePending.compareAndSet(false, true)) return;
-        Viscord.scheduleAsync(() -> {
+        boolean scheduled = Viscord.scheduleAsync(() -> {
             statusUpdatePending.set(false);
             updateBotStatus();
         }, delayMs);
+        if (!scheduled) statusUpdatePending.set(false);
     }
 
     // =========================================================================

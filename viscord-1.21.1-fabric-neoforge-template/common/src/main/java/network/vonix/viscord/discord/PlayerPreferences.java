@@ -153,7 +153,7 @@ public class PlayerPreferences {
         }
         root.add("players", playersObj);
         String json = GSON.toJson(root);
-        Viscord.ASYNC_EXECUTOR.submit(() -> {
+        Viscord.executeAsync(() -> {
             try {
                 Files.writeString(preferencesFile, json);
                 if (ViscordConfigToml.General.DEBUG.get())

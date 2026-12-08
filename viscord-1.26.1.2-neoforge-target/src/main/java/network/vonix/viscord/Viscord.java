@@ -56,7 +56,16 @@ public final class Viscord {
     }
 
     public static void executeAsync(Runnable runnable) {
-        ASYNC_EXECUTOR.submit(runnable);
+        try {
+            ASYNC_EXECUTOR.submit(runnable);
+        } catch (Throwable t) {
+            // Discord work is cosmetic. If the executor cannot accept the task
+            // (for example the JVM is at its native-thread limit and cannot
+            // start a worker, or the pool is shutting down), drop the task
+            // instead of letting the failure propagate into the server tick
+            // loop and crash the server.
+            LOGGER.warn("[Viscord] Dropping async task; executor unavailable", t);
+        }
     }
 
     /**
@@ -64,8 +73,16 @@ public final class Viscord {
      * "submit + Thread.sleep" anti-pattern that previously occupied a pool
      * thread for the full delay.
      */
-    public static void scheduleAsync(Runnable runnable, long delayMs) {
-        ASYNC_EXECUTOR.schedule(runnable, delayMs, TimeUnit.MILLISECONDS);
+    public static boolean scheduleAsync(Runnable runnable, long delayMs) {
+        try {
+            ASYNC_EXECUTOR.schedule(runnable, delayMs, TimeUnit.MILLISECONDS);
+            return true;
+        } catch (Throwable t) {
+            // See executeAsync: a failed cosmetic schedule must never crash
+            // the server. Callers can use the result to unwind pending state.
+            LOGGER.warn("[Viscord] Dropping scheduled task; executor unavailable", t);
+            return false;
+        }
     }
 
 
@@ -132,7 +149,7 @@ public final class Viscord {
             LOGGER.info("[{}] Discord integration disabled in config", MOD_ID);
             return;
         }
-        ASYNC_EXECUTOR.execute(() -> {
+        executeAsync(() -> {
             try {
                 DiscordManager.getInstance().initialize(server);
                 current.discordEnabled = DiscordManager.getInstance().isRunning();

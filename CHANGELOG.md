@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.2.2] - 2026-12-08
+
+### Fixed
+- **A failed Discord async task can no longer crash the server.** `Viscord.executeAsync` and `Viscord.scheduleAsync` called the shared `ScheduledThreadPoolExecutor` unguarded. When a heavily modded server reaches the JVM's native-thread limit (typically under heavy chunk-generation load), `schedule()` prestarts a worker thread and `Thread.start` throws `OutOfMemoryError: unable to create native thread`. On the player-join path (`DiscordEventHandler.onPlayerJoin` → `DiscordManager.sendJoinEmbed` → `scheduleStatusUpdate`) that error propagated into the server tick loop and crashed the server (Linggango, 2026-12-08; the same Viscord join path previously triggered the True Chaos native-thread crashes). Both helpers now catch `Throwable`, log a warning, and drop the cosmetic Discord task. `scheduleAsync` reports whether the task was accepted so `DiscordManager.scheduleStatusUpdate` can unwind its pending flag instead of wedging bot-status updates for the rest of the session. All direct `ASYNC_EXECUTOR.submit` call sites (bot status, event handling, preference saves) and the server-start initialization dispatch now route through the guarded helpers.
+
+### Release scope
+- All thirteen supported loader cells rebuilt at `5.2.2`: 1.18.2 Fabric/Forge, 1.19.2 Fabric/Forge, 1.20.1 Fabric/Forge, 1.21.1 Fabric/NeoForge, 26.1.2 NeoForge, 26.2 Fabric/NeoForge, and 26.3 Fabric/NeoForge.
+- No config keys, commands, or linked-account data change in this release.
+
 ## [5.2.1] - 2026-10-22
 
 ### Fixed

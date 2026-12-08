@@ -151,7 +151,7 @@ public class DiscordEventHandler {
                                     final net.minecraft.server.MinecraftServer mcServer = context.getSource().getServer();
                                     final CommandSourceStack source = context.getSource();
                                     // Run reload async to prevent blocking; bounce UI back to server thread.
-                                    Viscord.ASYNC_EXECUTOR.submit(() -> {
+                                    Viscord.executeAsync(() -> {
                                         try {
                                             // Shutdown current connection (new shutdown() handles its own timing)
                                             if (DiscordManager.getInstance().isRunning()) {
