@@ -1,8 +1,8 @@
-# Viscord 5.2.0 common-generation repository
+# Viscord 5.3.0 common-generation repository
 
-This repository is the single source tree for the Viscord common-generation line. The common line starts at **2.0.0** and is published as the distinct stable release label **`5.2.0`**.
+This repository is the single source tree for the Viscord common-generation line. The common line starts at **2.0.0** and is published as the distinct stable release label **`5.3.0`**.
 
-`5.2.0` is the embedded stable release version for every supported lane. Viscord's historical `v2.0.0` tag remains immutable and is not overwritten.
+`5.3.0` is the embedded stable release version for every supported lane. Viscord's historical `v2.0.0` tag remains immutable and is not overwritten.
 
 ## One repository, all supported Minecraft lanes
 
@@ -23,7 +23,7 @@ The root `core/` module contains shared code and tests. Every Minecraft lane rem
 ## Release status
 
 - GitHub release automation: `.github/workflows/release.yml` runs the thirteen-cell build matrix on `v*` tags and attaches the resulting jars plus `SHA256SUMS` to a stable release.
-- Embedded project version: **`5.2.0`** for every supported lane.
+- Embedded project version: **`5.3.0`** for every supported lane.
 - Release validation: the tag-triggered workflow builds and packages all thirteen cells, verifies the shaded runtime dependency where applicable, and publishes SHA-256 checksums with each tagged release.
 - Installation: choose the artifact matching your Minecraft version, loader, and Java environment, then follow the setup steps in the documentation.
 - Configuration examples use placeholders only. Never commit real bot tokens, webhook URLs, or credentials.

@@ -659,8 +659,8 @@ public class DiscordManager {
         String label = moderationLabel(action);
         interaction.respondLater(true).thenAccept(updater ->
                 current.execute(() -> ModerationService.execute(current, action, target, reason, duration, actorTag, result -> {
-                    updateInteraction(updater, formatModerationResult(result, label, ViscordConfigToml.Server.NAME.get()));
-                    postModerationAudit(actorId, actorTag, label, result, duration);
+                    updateInteraction(updater, formatModerationResult(result, label, ViscordConfigToml.Server.NAME.get(), target));
+                    postModerationAudit(actorId, actorTag, label, target, reason, result, duration);
                 }))
         ).exceptionally(error -> {
             Viscord.LOGGER.error("[Discord] Failed to defer native moderation command", error);
@@ -718,7 +718,7 @@ public class DiscordManager {
         String actorTag = interaction.getUser().getDiscriminatedName();
         current.execute(() -> ModerationService.execute(current, "ban", pending.target, pending.reason,
                 pending.duration, actorTag, result -> {
-                    String reply = formatModerationResult(result, "Ban", ViscordConfigToml.Server.NAME.get());
+                    String reply = formatModerationResult(result, "Ban", ViscordConfigToml.Server.NAME.get(), pending.target);
                     try {
                         interaction.createOriginalMessageUpdater()
                                 .setContent(reply)
@@ -731,7 +731,7 @@ public class DiscordManager {
                     } catch (Exception e) {
                         Viscord.LOGGER.error("[Discord] Could not update ban confirmation result", e);
                     }
-                    postModerationAudit(pending.actorId, actorTag, "Ban", result, pending.duration);
+                    postModerationAudit(pending.actorId, actorTag, "Ban", pending.target, pending.reason, result, pending.duration);
                 }));
     }
 
@@ -782,11 +782,12 @@ public class DiscordManager {
         };
     }
 
-    private static String formatModerationResult(ModerationService.Result result, String label, String serverName) {
+    private static String formatModerationResult(ModerationService.Result result, String label, String serverName, String target) {
         String icon = result.ok ? "✅" : "❌";
         StringBuilder sb = new StringBuilder(icon).append(" **").append(label).append("**");
-        if (result.target != null && !result.target.isEmpty()) {
-            sb.append(" `").append(result.target).append("`");
+        String shown = result.target != null && !result.target.isEmpty() ? result.target : target;
+        if (shown != null && !shown.isEmpty()) {
+            sb.append(" `").append(shown).append("`");
         }
         sb.append(" on **").append(serverName).append("** — ").append(result.message);
         sb.append("\nBackend: `").append(result.backend).append("`");
@@ -797,6 +798,7 @@ public class DiscordManager {
     }
 
     private void postModerationAudit(String actorId, String actorTag, String label,
+                                     String target, String reason,
                                      ModerationService.Result result, String durationRaw) {
         try {
             String channelId = resolveModerationAuditChannel();
@@ -804,37 +806,9 @@ public class DiscordManager {
                 Viscord.LOGGER.warn("[Discord] No moderation audit channel configured; audit embed skipped");
                 return;
             }
-            com.google.gson.JsonObject embed = new com.google.gson.JsonObject();
-            embed.addProperty("title", (result.ok ? "🛡️ " : "⚠️ ") + label + " — "
-                    + (result.target == null ? ViscordConfigToml.Server.NAME.get() : result.target));
-            int color;
-            if (!result.ok) color = 0xdc2626;
-            else color = switch (result.action) {
-                case "ban" -> 0xdc2626;
-                case "kick" -> 0xef4444;
-                case "mute" -> 0xf97316;
-                case "unmute", "whitelist_add", "whitelist_remove" -> 0x22c55e;
-                case "unban" -> 0x60a5fa;
-                default -> 0x64748b;
-            };
-            embed.addProperty("color", color);
-            com.google.gson.JsonArray fields = new com.google.gson.JsonArray();
-            addModerationAuditField(fields, "Who", "<@" + actorId + "> (" + actorTag + ")", true);
-            addModerationAuditField(fields, "Action", label, true);
-            addModerationAuditField(fields, "Server", ViscordConfigToml.Server.NAME.get(), true);
-            addModerationAuditField(fields, "Target", result.target == null ? "—" : result.target, true);
-            addModerationAuditField(fields, "Reason", result.reason == null ? "—" : result.reason, false);
-            addModerationAuditField(fields, "Result", (result.ok ? "✅ " : "❌ ") + result.message, false);
-            addModerationAuditField(fields, "Backend", result.backend == null ? "—" : result.backend, true);
-            addModerationAuditField(fields, "Backend record",
-                    result.backendRecordId == null ? "—" : "#" + result.backendRecordId, true);
-            if (durationRaw != null && !durationRaw.isBlank()) {
-                addModerationAuditField(fields, "Duration", durationRaw, true);
-            }
-            embed.add("fields", fields);
-            com.google.gson.JsonObject footer = new com.google.gson.JsonObject();
-            footer.addProperty("text", "Viscord staff moderation audit");
-            embed.add("footer", footer);
+            com.google.gson.JsonObject embed = ModerationService.buildAuditEmbed(
+                    label, ViscordConfigToml.Server.NAME.get(), actorId, actorTag,
+                    target, reason, durationRaw, result);
             discordPlatform.getBotClient().sendEmbed(channelId, embed).whenComplete((msg, error) -> {
                 if (error != null) Viscord.LOGGER.error("[Discord] Failed to post moderation audit embed", error);
             });

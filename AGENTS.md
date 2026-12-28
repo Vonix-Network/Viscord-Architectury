@@ -42,7 +42,7 @@ The first four lanes are Architectury projects with a shared `common/` source se
 ## Version contract
 
 - Every Viscord lane uses the same embedded release version: **`5.3.0`**.
-- The release tag and GitHub release title are **`v5.2.0`**.
+- The release tag and GitHub release title are **`v5.3.0`**.
 - `5.3.0` is independent of VSU `2.0.0` and VonixGuardian `2.0.0`.
 - Historical Viscord tags/releases, including `v2.0.0` and the `4.x.x` line, remain immutable.
 - Keep root/lane `gradle.properties`, generated loader metadata, tests, README, docs, and changelog aligned.
@@ -66,7 +66,7 @@ The repository also keeps the related Forge/NeoForge `eventBus.excludedPackages`
 The authoritative release build is `.github/workflows/release.yml`.
 
 - `workflow_dispatch` is build-only; the release job must be guarded to tag refs.
-- Pushing `v5.2.0` runs all thirteen matrix cells and creates the GitHub release only after every cell passes.
+- Pushing `v5.3.0` runs all thirteen matrix cells and creates the GitHub release only after every cell passes.
 - Architectury/Loom lanes run Gradle under Java 21, even for Minecraft 1.18.2–1.20.1 source targets that compile with Java 17 compatibility settings.
 - The 26.1.2 and 26.2/26.3 NeoForge lanes run Java 25 with Gradle 9.2.0; the 26.2/26.3 Fabric lanes run Java 25 with Gradle 9.5.1.
 - CI provisions Gradle explicitly with `gradle/actions/setup-gradle`; do not assume `gradle-wrapper.jar` is committed.
@@ -142,7 +142,7 @@ Historical `4.2.0`/`4.2.2` text belongs in historical changelog sections and mus
 2. Confirm every lane embeds `5.3.0`.
 3. Push the exact default-branch commit without force.
 4. Run build-only CI and require 13/13 success, including the `MessageBuilderBase` archive gate where applicable.
-5. Push only `v5.2.0`.
+5. Push only `v5.3.0`.
 6. Verify the tag-triggered release has exactly thirteen JARs, `SHA256SUMS`, truthful notes, and the correct prerelease/stable state.
 7. Independently read back the tag, commit/tree, release metadata, and asset digests.
 8. Report that gateway/runtime activation was not performed unless separately evidenced.
@@ -169,5 +169,5 @@ Stop on:
 - [ ] 26.x targets have no duplicate vendored core contract.
 - [ ] `MessageBuilderBase.class` archive gate passes for every shaded loader JAR.
 - [ ] CI build-only matrix passes 13/13.
-- [ ] `v5.2.0` release assets and hashes read back remotely.
+- [ ] `v5.3.0` release assets and hashes read back remotely.
 - [ ] No live gateway or server deployment is claimed without evidence.

@@ -26,7 +26,7 @@ neoforge/build/libs/viscord-neoforge-<version>.jar
 
 (Older templates: `forge/build/libs/viscord-forge-<version>.jar` instead of `neoforge/`.)
 
-The `<version>` value comes from `mod_version` in `gradle.properties`. The `5.2.0` stable release uses the same embedded version across all thirteen loader cells.
+The `<version>` value comes from `mod_version` in `gradle.properties`. The `5.3.0` stable release uses the same embedded version across all thirteen loader cells.
 
 ## Build all supported targets
 

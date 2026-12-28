@@ -66,4 +66,28 @@ class ModerationLogicTest {
         assertEquals(3, defs.get("ban").options().size());
         assertEquals(2, defs.get("whitelist").options().size());
     }
+    @Test
+    void auditEmbedCarriesEveryRequiredAuditField() {
+        ModerationService.Result result = new ModerationService.Result(true, "ban", "Steve", "griefing",
+                "vsu", "VSU recorded ban #7.", true, 7L);
+        com.google.gson.JsonObject embed = ModerationService.buildAuditEmbed(
+                "Ban", "My Server", "42", "Admin#0001", "Steve", "griefing", "7d", result);
+        com.google.gson.JsonArray fields = embed.getAsJsonArray("fields");
+        java.util.Map<String, String> byName = new java.util.HashMap<>();
+        for (com.google.gson.JsonElement e : fields) {
+            byName.put(e.getAsJsonObject().get("name").getAsString(), e.getAsJsonObject().get("value").getAsString());
+        }
+        assertEquals("<@42> (Admin#0001)", byName.get("Who"));
+        assertEquals("Ban", byName.get("Action"));
+        assertEquals("My Server", byName.get("Server"));
+        assertEquals("Steve", byName.get("Target"));
+        assertEquals("griefing", byName.get("Reason"));
+        assertEquals("✅ VSU recorded ban #7.", byName.get("Result"));
+        assertEquals("vsu", byName.get("Backend"));
+        assertEquals("#7", byName.get("Backend record"));
+        assertEquals("7d", byName.get("Duration"));
+        assertEquals(0xdc2626, embed.get("color").getAsInt());
+        assertEquals("Viscord staff moderation audit", embed.getAsJsonObject("footer").get("text").getAsString());
+    }
+
 }
