@@ -71,7 +71,7 @@ class ModerationLogicTest {
     void auditEmbedCarriesEveryRequiredAuditField() throws Exception {
         ModerationService.Result result = new ModerationService.Result(true, "ban", "Steve", "griefing",
                 "vsu", "VSU recorded ban #7.", true, 7L);
-        java.lang.reflect.Method build = ModerationService.class.getMethod(
+        java.lang.reflect.Method build = ModerationAudit.class.getMethod(
                 "buildAuditEmbed", String.class, String.class, String.class, String.class,
                 String.class, String.class, String.class, ModerationService.Result.class);
         Object embed = build.invoke(null, "Ban", "My Server", "42", "Admin#0001",

@@ -808,7 +808,7 @@ public class DiscordManager {
                 Viscord.LOGGER.warn("[Discord] No moderation audit channel configured; audit embed skipped");
                 return;
             }
-            com.google.gson.JsonObject embed = ModerationService.buildAuditEmbed(
+            com.google.gson.JsonObject embed = ModerationAudit.buildAuditEmbed(
                     label, ViscordConfigToml.Server.NAME.get(), actorId, actorTag,
                     target, reason, durationRaw, result);
             discordPlatform.getBotClient().sendEmbed(channelId, embed).whenComplete((msg, error) -> {

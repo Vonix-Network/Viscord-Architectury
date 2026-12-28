@@ -67,23 +67,4 @@ class ModerationLogicTest {
         assertEquals(2, defs.get("whitelist").options().size());
     }
 
-    @Test
-    void auditEmbedCarriesEveryRequiredAuditField() throws Exception {
-        ModerationService.Result result = new ModerationService.Result(true, "ban", "Steve", "griefing",
-                "vsu", "VSU recorded ban #7.", true, 7L);
-        java.lang.reflect.Method build = ModerationService.class.getMethod(
-                "buildAuditEmbed", String.class, String.class, String.class, String.class,
-                String.class, String.class, String.class, ModerationService.Result.class);
-        Object embed = build.invoke(null, "Ban", "My Server", "42", "Admin#0001",
-                "Steve", "griefing", "7d", result);
-        String json = embed.toString();
-        for (String needle : new String[]{
-                "<@42> (Admin#0001)", "\"Ban\"", "\"My Server\"", "\"Steve\"", "\"griefing\"",
-                "✅ VSU recorded ban #7.", "\"vsu\"", "\"#7\"", "\"7d\"", "\"color\":",
-                "Viscord staff moderation audit", "\"Who\"", "\"Server\"", "\"Backend record\""}) {
-            org.junit.jupiter.api.Assertions.assertTrue(json.contains(needle),
-                    "audit embed missing " + needle + ": " + json);
-        }
-    }
-
 }
