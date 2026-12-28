@@ -265,6 +265,15 @@ public class TomlConfigManager {
         spec.defineInRange("advanced.queue_size", 100, 10, 1000);
         spec.defineInRange("advanced.rate_limit", 1000, 100, 5000);
 
+
+        // [moderation] section
+        spec.define("moderation.enabled", true);
+        spec.define("moderation.staff_role_ids", "");
+        spec.define("moderation.admin_role_ids", "");
+        spec.define("moderation.audit_channel_id", "");
+        spec.define("moderation.command_channel_ids", "");
+        spec.defineInRange("moderation.confirm_ttl_seconds", 600, 30, 3600);
+
         return spec;
     }
 
@@ -345,6 +354,14 @@ public class TomlConfigManager {
         // [advanced] section
         config.set("advanced.queue_size", 100);
         config.set("advanced.rate_limit", 1000);
+
+        // [moderation] section
+        config.set("moderation.enabled", true);
+        config.set("moderation.staff_role_ids", "");
+        config.set("moderation.admin_role_ids", "");
+        config.set("moderation.audit_channel_id", "");
+        config.set("moderation.command_channel_ids", "");
+        config.set("moderation.confirm_ttl_seconds", 600);
     }
 
     /**
@@ -491,6 +508,17 @@ public class TomlConfigManager {
                 "Performance and debugging options");
         config.setComment("advanced.queue_size", "Message queue size (increase if losing messages during high traffic, range: 10-1000)");
         config.setComment("advanced.rate_limit", "Rate limit delay in milliseconds (minimum delay between API calls, range: 100-5000)");
+
+        // [moderation] comments
+        config.setComment("moderation", "Discord Staff Moderation\n" +
+                "Native Discord commands executed in-server: kick, ban, unban, mute, unmute,\n" +
+                "whitelist add/remove, players, status. No Vonix web app is required.");
+        config.setComment("moderation.enabled", "Enable the staff moderation slash commands");
+        config.setComment("moderation.staff_role_ids", "Comma-separated Discord role IDs that may use read-only staff commands (/players, /status). Administrators, guild owner and members with Manage Messages are always allowed.");
+        config.setComment("moderation.admin_role_ids", "Comma-separated Discord role IDs that may run player moderation commands (/kick, /ban, /unban, /mute, /unmute, /whitelist). Discord Administrators and the guild owner are always allowed.");
+        config.setComment("moderation.audit_channel_id", "Discord channel ID for the staff moderation audit log. Leave empty to use the first discord.channel_id.");
+        config.setComment("moderation.command_channel_ids", "Extra comma-separated Discord channel IDs where moderation commands are accepted (in addition to discord.channel_id). Leave empty for the main channel only.");
+        config.setComment("moderation.confirm_ttl_seconds", "How long a /ban confirmation button stays valid, in seconds (30-3600).");
     }
 
     /**

@@ -70,6 +70,28 @@ public class DiscordManager {
     /** Bot-side text-trigger rate limiter (/link, !list). Lazily initialized on first use. */
     private final DiscordCommandRateLimiter rateLimiter = new DiscordCommandRateLimiter();
 
+    // --- Minecraft staff moderation state (per Viscord instance / server) ---
+    private final java.util.Map<String, PendingModerationBan> pendingModerationBans =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.atomic.AtomicLong moderationConfirmSeq =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static final Pattern MOD_PLAYER_NAME = Pattern.compile("[A-Za-z0-9_.-]{1,32}");
+
+    private static final class PendingModerationBan {
+        final String actorId;
+        final String target;
+        final String reason;
+        final String duration;
+        final long expiresMs;
+        PendingModerationBan(String actorId, String target, String reason, String duration, long expiresMs) {
+            this.actorId = actorId;
+            this.target = target;
+            this.reason = reason;
+            this.duration = duration;
+            this.expiresMs = expiresMs;
+        }
+    }
+
     // Server + sub-systems
     private volatile MinecraftServer server;
     private volatile LinkedAccountsManager linkedAccountsManager;
@@ -120,6 +142,8 @@ public class DiscordManager {
 
         discordPlatform.setServer(server);
         discordPlatform.setSlashCommandListener(this::onDiscordSlashCommand);
+        discordPlatform.setButtonClickListener(this::onDiscordButtonClick);
+        ModerationService.detect(server);
         fluxerPlatform.setServer(server);
 
         initSubSystems();
@@ -230,8 +254,18 @@ public class DiscordManager {
                                 "`/link code` — link your Minecraft account\n" +
                                 "`/list` — show online players\n" +
                                 "`/home name` — run the safe linked-player home action\n" +
-                                "`/status` — administrator-only server status");
+                                "`/status` — staff: Viscord, server and moderation backend status\n" +
+                                "`/players` — staff: list online players\n" +
+                                "`/kick`, `/ban`, `/unban`, `/mute`, `/unmute` — admin: Minecraft player moderation\n" +
+                                "`/whitelist add|remove` — admin: manage the server whitelist");
                 case DiscordSlashCommandDefinitions.STATUS -> handleSlashStatus(interaction);
+                case DiscordSlashCommandDefinitions.PLAYERS -> handleSlashPlayers(interaction);
+                case DiscordSlashCommandDefinitions.KICK -> handleSlashModeration(interaction, "kick");
+                case DiscordSlashCommandDefinitions.BAN -> handleSlashBan(interaction);
+                case DiscordSlashCommandDefinitions.UNBAN -> handleSlashModeration(interaction, "unban");
+                case DiscordSlashCommandDefinitions.MUTE -> handleSlashModeration(interaction, "mute");
+                case DiscordSlashCommandDefinitions.UNMUTE -> handleSlashModeration(interaction, "unmute");
+                case DiscordSlashCommandDefinitions.WHITELIST -> handleSlashWhitelist(interaction);
                 default -> respondEphemeral(interaction, "❌ Unknown Viscord command.");
             }
         } catch (Exception e) {
@@ -242,7 +276,13 @@ public class DiscordManager {
 
     private boolean isAllowedSlashCommandChannel(SlashCommandInteraction interaction) {
         return interaction.getChannel()
-                .map(channel -> isInChannelList(ViscordConfigToml.Discord.CHANNEL_ID.get(), channel.getIdAsString()))
+                .map(channel -> {
+                    String id = channel.getIdAsString();
+                    if (isInChannelList(ViscordConfigToml.Discord.CHANNEL_ID.get(), id)) return true;
+                    String modChannels = ViscordConfigToml.Moderation.COMMAND_CHANNEL_IDS.get();
+                    return modChannels != null && !modChannels.isBlank()
+                            && isInChannelList(modChannels, id);
+                })
                 .orElse(false);
     }
 
@@ -374,11 +414,8 @@ public class DiscordManager {
     }
 
     private void handleSlashStatus(SlashCommandInteraction interaction) {
-        boolean administrator = interaction.getServer()
-                .map(guild -> guild.hasPermission(interaction.getUser(), PermissionType.ADMINISTRATOR))
-                .orElse(false);
-        if (!administrator) {
-            respondEphemeral(interaction, "❌ Administrator permission is required for `/status`.");
+        if (!hasModerationTier(interaction, false)) {
+            respondEphemeral(interaction, "❌ Staff role or higher is required for `/status`.");
             return;
         }
 
@@ -393,10 +430,439 @@ public class DiscordManager {
                         "Integration: `" + (running ? "running" : "stopped") + "`\n" +
                         "Discord: `" + (discordPlatform.isConnected() ? "connected" : "disconnected") + "`\n" +
                         "Minecraft players: `" + current.getPlayerList().getPlayerCount() + "/" +
-                        current.getPlayerList().getMaxPlayers() + "`"))).exceptionally(error -> {
+                        current.getPlayerList().getMaxPlayers() + "`\n" +
+                        "Moderation backend: `" + ModerationService.backendId() + "` (" +
+                        ModerationService.capabilitiesString() + ")"))).exceptionally(error -> {
             Viscord.LOGGER.error("[Discord] Failed to defer native /status response", error);
             return null;
         });
+    }
+
+
+    // =========================================================================
+    // Staff moderation (per-server, Discord-native)
+    // =========================================================================
+
+    /** Tier check for slash and button interactions. adminOnly=false allows staff (Manage Messages / staff roles). */
+    private boolean hasModerationTier(org.javacord.api.interaction.InteractionBase interaction, boolean adminOnly) {
+        var guildOpt = interaction.getServer();
+        if (guildOpt.isEmpty()) return false;
+        var guild = guildOpt.get();
+        var user = interaction.getUser();
+        boolean staffRole = matchesConfiguredRole(guild, user, ViscordConfigToml.Moderation.STAFF_ROLE_IDS.get());
+        boolean adminRole = matchesConfiguredRole(guild, user, ViscordConfigToml.Moderation.ADMIN_ROLE_IDS.get());
+        return ModerationService.tierAllowed(adminOnly, guild.isOwner(user),
+                guild.hasPermission(user, PermissionType.ADMINISTRATOR),
+                guild.hasPermission(user, PermissionType.MANAGE_MESSAGES), staffRole, adminRole);
+    }
+
+    private static boolean matchesConfiguredRole(org.javacord.api.entity.server.Server guild,
+                                                 org.javacord.api.entity.user.User user, String csv) {
+        if (csv == null || csv.isBlank()) return false;
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        for (String piece : csv.split(",")) {
+            String t = piece.trim();
+            if (!t.isEmpty()) ids.add(t);
+        }
+        if (ids.isEmpty()) return false;
+        for (org.javacord.api.entity.permission.Role role : guild.getRoles(user)) {
+            if (ids.contains(role.getIdAsString())) return true;
+        }
+        return false;
+    }
+
+    private void handleSlashPlayers(SlashCommandInteraction interaction) {
+        if (!ViscordConfigToml.Moderation.ENABLED.get()) {
+            respondEphemeral(interaction, "❌ Minecraft moderation commands are disabled in Viscord config.");
+            return;
+        }
+        if (!hasModerationTier(interaction, false)) {
+            respondEphemeral(interaction, "❌ Staff role or higher is required for `/players`.");
+            return;
+        }
+        MinecraftServer current = server;
+        if (current == null) {
+            respondEphemeral(interaction, "❌ Minecraft server integration is not ready.");
+            return;
+        }
+        interaction.respondLater(true).thenAccept(updater -> current.execute(() -> {
+            try {
+                java.util.List<ServerPlayer> players = current.getPlayerList().getPlayers();
+                int max = current.getPlayerList().getMaxPlayers();
+                StringBuilder message = new StringBuilder("**")
+                        .append(ViscordConfigToml.Server.NAME.get())
+                        .append("** — players ").append(players.size()).append('/').append(max);
+                if (players.isEmpty()) {
+                    message.append("\nNo players are currently online.");
+                } else {
+                    for (ServerPlayer player : players) {
+                        message.append("\n• ").append(player.getName().getString());
+                    }
+                }
+                message.append("\nModeration backend: `").append(ModerationService.backendId()).append("`");
+                updateInteraction(updater, message.toString());
+            } catch (Exception e) {
+                Viscord.LOGGER.error("[Discord] Error handling native /players command", e);
+                updateInteraction(updater, "❌ Could not read the online player list.");
+            }
+        })).exceptionally(error -> {
+            Viscord.LOGGER.error("[Discord] Failed to defer native /players response", error);
+            return null;
+        });
+    }
+
+    private void handleSlashModeration(SlashCommandInteraction interaction, String action) {
+        if (!ViscordConfigToml.Moderation.ENABLED.get()) {
+            respondEphemeral(interaction, "❌ Minecraft moderation commands are disabled in Viscord config.");
+            return;
+        }
+        if (!hasModerationTier(interaction, true)) {
+            respondEphemeral(interaction, "❌ Admin permission is required for `/" + action + "`.");
+            return;
+        }
+        MinecraftServer current = server;
+        if (current == null) {
+            respondEphemeral(interaction, "❌ Minecraft server integration is not ready.");
+            return;
+        }
+        String target = moderationArg(interaction, "player");
+        target = target == null ? "" : target.trim();
+        if (!MOD_PLAYER_NAME.matcher(target).matches()) {
+            respondEphemeral(interaction, "❌ Player name must be 1-32 chars of A-Z a-z 0-9 _ . -");
+            return;
+        }
+        String reasonRaw = moderationArg(interaction, "reason");
+        String reason = ModerationService.cleanReason(reasonRaw);
+        if ((action.equals("kick") || action.equals("ban") || action.equals("mute")) && reason == null) {
+            respondEphemeral(interaction, "❌ A reason is required for `/" + action + "`.");
+            return;
+        }
+        String duration = null;
+        if (action.equals("ban") || action.equals("mute")) {
+            String rawDuration = moderationArg(interaction, "duration");
+            if (rawDuration != null && !rawDuration.isBlank()) {
+                try {
+                    ModerationService.parseDurationSeconds(rawDuration);
+                    duration = rawDuration.trim();
+                } catch (IllegalArgumentException e) {
+                    respondEphemeral(interaction, "❌ " + e.getMessage());
+                    return;
+                }
+            }
+        }
+        runModerationAction(current, interaction, action, target, reason, duration);
+    }
+
+    private void handleSlashBan(SlashCommandInteraction interaction) {
+        if (!ViscordConfigToml.Moderation.ENABLED.get()) {
+            respondEphemeral(interaction, "❌ Minecraft moderation commands are disabled in Viscord config.");
+            return;
+        }
+        if (!hasModerationTier(interaction, true)) {
+            respondEphemeral(interaction, "❌ Admin permission is required for `/ban`.");
+            return;
+        }
+        MinecraftServer current = server;
+        if (current == null) {
+            respondEphemeral(interaction, "❌ Minecraft server integration is not ready.");
+            return;
+        }
+        String target = moderationArg(interaction, "player");
+        target = target == null ? "" : target.trim();
+        if (!MOD_PLAYER_NAME.matcher(target).matches()) {
+            respondEphemeral(interaction, "❌ Player name must be 1-32 chars of A-Z a-z 0-9 _ . -");
+            return;
+        }
+        String reason = ModerationService.cleanReason(moderationArg(interaction, "reason"));
+        if (reason == null) {
+            respondEphemeral(interaction, "❌ A reason is required for `/ban`.");
+            return;
+        }
+        String duration = null;
+        String rawDuration = moderationArg(interaction, "duration");
+        if (rawDuration != null && !rawDuration.isBlank()) {
+            try {
+                ModerationService.parseDurationSeconds(rawDuration);
+                duration = rawDuration.trim();
+            } catch (IllegalArgumentException e) {
+                respondEphemeral(interaction, "❌ " + e.getMessage());
+                return;
+            }
+        }
+        long ttlSeconds = Math.max(30, ViscordConfigToml.Moderation.CONFIRM_TTL_SECONDS.get());
+        long expiresMs = System.currentTimeMillis() + ttlSeconds * 1000L;
+        String token = "b" + moderationConfirmSeq.incrementAndGet();
+        pendingModerationBans.put(token, new PendingModerationBan(
+                interaction.getUser().getIdAsString(), target, reason, duration, expiresMs));
+        // Bound the pending map even if nobody clicks.
+        if (pendingModerationBans.size() > 200) {
+            long now = System.currentTimeMillis();
+            pendingModerationBans.entrySet().removeIf(e -> e.getValue().expiresMs < now);
+        }
+        String serverName = ViscordConfigToml.Server.NAME.get();
+        String content = "⚠️ **Confirm ban** `" + target + "` on **" + serverName + "**\n"
+                + "Reason: " + reason + "\n"
+                + "Duration: " + (duration == null ? "permanent" : duration) + "\n\n"
+                + "Confirming applies the ban immediately. This prompt expires in " + (ttlSeconds / 60) + " minute(s).";
+        try {
+            interaction.createImmediateResponder()
+                    .setContent(content)
+                    .setFlags(MessageFlag.EPHEMERAL)
+                    .addComponents(org.javacord.api.entity.message.component.ActionRow.of(
+                            org.javacord.api.entity.message.component.Button.danger(
+                                    "viscord_mod:ban:confirm:" + token, "Confirm ban"),
+                            org.javacord.api.entity.message.component.Button.secondary(
+                                    "viscord_mod:ban:cancel:" + token, "Cancel")))
+                    .respond()
+                    .exceptionally(error -> {
+                        Viscord.LOGGER.error("[Discord] Failed to respond to /ban confirmation", error);
+                        return null;
+                    });
+        } catch (Exception e) {
+            Viscord.LOGGER.error("[Discord] Could not create /ban confirmation", e);
+        }
+    }
+
+    private void handleSlashWhitelist(SlashCommandInteraction interaction) {
+        if (!ViscordConfigToml.Moderation.ENABLED.get()) {
+            respondEphemeral(interaction, "❌ Minecraft moderation commands are disabled in Viscord config.");
+            return;
+        }
+        if (!hasModerationTier(interaction, true)) {
+            respondEphemeral(interaction, "❌ Admin permission is required for `/whitelist`.");
+            return;
+        }
+        MinecraftServer current = server;
+        if (current == null) {
+            respondEphemeral(interaction, "❌ Minecraft server integration is not ready.");
+            return;
+        }
+        String full = interaction.getFullCommandName() == null ? "" : interaction.getFullCommandName();
+        String[] parts = full.split(" ");
+        String sub = parts.length > 1 ? parts[1] : "";
+        String action = sub.equals("remove") ? "whitelist_remove" : sub.equals("add") ? "whitelist_add" : null;
+        if (action == null) {
+            respondEphemeral(interaction, "❌ Use `/whitelist add` or `/whitelist remove`.");
+            return;
+        }
+        String target = moderationArg(interaction, "player");
+        target = target == null ? "" : target.trim();
+        if (!MOD_PLAYER_NAME.matcher(target).matches()) {
+            respondEphemeral(interaction, "❌ Player name must be 1-32 chars of A-Z a-z 0-9 _ . -");
+            return;
+        }
+        String reason = ModerationService.cleanReason(moderationArg(interaction, "reason"));
+        runModerationAction(current, interaction, action, target, reason, null);
+    }
+
+    private void runModerationAction(MinecraftServer current, SlashCommandInteraction interaction,
+                                     String action, String target, String reason, String duration) {
+        String actorId = interaction.getUser().getIdAsString();
+        String actorTag = interaction.getUser().getDiscriminatedName();
+        String label = moderationLabel(action);
+        interaction.respondLater(true).thenAccept(updater ->
+                current.execute(() -> ModerationService.execute(current, action, target, reason, duration, actorTag, result -> {
+                    updateInteraction(updater, formatModerationResult(result, label, ViscordConfigToml.Server.NAME.get()));
+                    postModerationAudit(actorId, actorTag, label, result, duration);
+                }))
+        ).exceptionally(error -> {
+            Viscord.LOGGER.error("[Discord] Failed to defer native moderation command", error);
+            return null;
+        });
+    }
+
+    private void onDiscordButtonClick(org.javacord.api.event.interaction.ButtonClickEvent event) {
+        final org.javacord.api.interaction.ButtonInteraction interaction;
+        try {
+            interaction = event.getButtonInteraction();
+        } catch (Exception e) {
+            return;
+        }
+        String customId = interaction.getCustomId();
+        if (customId == null || !customId.startsWith("viscord_mod:ban:")) return;
+        String[] parts = customId.split(":", 4);
+        if (parts.length < 4) return;
+        String mode = parts[2];
+        String token = parts[3];
+        PendingModerationBan pending = pendingModerationBans.remove(token);
+        if (pending == null) {
+            respondComponentEphemeral(interaction, "This confirmation has expired or was already used.");
+            return;
+        }
+        if (pending.expiresMs < System.currentTimeMillis()) {
+            respondComponentEphemeral(interaction, "This confirmation has expired. Run `/ban` again.");
+            return;
+        }
+        if (!pending.actorId.equals(interaction.getUser().getIdAsString())) {
+            respondComponentEphemeral(interaction, "Only the staff member who ran `/ban` can confirm it.");
+            return;
+        }
+        if (!hasModerationTier(interaction, true)) {
+            respondComponentEphemeral(interaction, "❌ Admin permission is required to confirm this ban.");
+            return;
+        }
+        if (mode.equals("cancel")) {
+            interaction.createOriginalMessageUpdater()
+                    .setContent("❌ Ban cancelled — nothing was changed.")
+                    .removeAllComponents()
+                    .update()
+                    .exceptionally(error -> {
+                        Viscord.LOGGER.error("[Discord] Failed to update cancelled ban confirmation", error);
+                        return null;
+                    });
+            return;
+        }
+        if (!mode.equals("confirm")) return;
+        MinecraftServer current = server;
+        if (current == null) {
+            respondComponentEphemeral(interaction, "❌ Minecraft server integration is not ready.");
+            return;
+        }
+        String actorTag = interaction.getUser().getDiscriminatedName();
+        current.execute(() -> ModerationService.execute(current, "ban", pending.target, pending.reason,
+                pending.duration, actorTag, result -> {
+                    String reply = formatModerationResult(result, "Ban", ViscordConfigToml.Server.NAME.get());
+                    try {
+                        interaction.createOriginalMessageUpdater()
+                                .setContent(reply)
+                                .removeAllComponents()
+                                .update()
+                                .exceptionally(error -> {
+                                    Viscord.LOGGER.error("[Discord] Failed to update ban confirmation result", error);
+                                    return null;
+                                });
+                    } catch (Exception e) {
+                        Viscord.LOGGER.error("[Discord] Could not update ban confirmation result", e);
+                    }
+                    postModerationAudit(pending.actorId, actorTag, "Ban", result, pending.duration);
+                }));
+    }
+
+    private void respondComponentEphemeral(org.javacord.api.interaction.ButtonInteraction interaction, String content) {
+        try {
+            interaction.createImmediateResponder()
+                    .setContent(content)
+                    .setFlags(MessageFlag.EPHEMERAL)
+                    .respond()
+                    .exceptionally(error -> {
+                        Viscord.LOGGER.error("[Discord] Failed to respond to moderation button", error);
+                        return null;
+                    });
+        } catch (Exception e) {
+            Viscord.LOGGER.error("[Discord] Could not respond to moderation button", e);
+        }
+    }
+
+    private static String moderationArg(SlashCommandInteraction interaction, String name) {
+        return findModerationArg(interaction.getOptions(), name);
+    }
+
+    private static String findModerationArg(java.util.List<org.javacord.api.interaction.SlashCommandInteractionOption> options,
+                                            String name) {
+        if (options == null) return null;
+        for (org.javacord.api.interaction.SlashCommandInteractionOption opt : options) {
+            if (opt.getName().equals(name)) {
+                return opt.getStringValue().orElse(opt.getStringRepresentationValue().orElse(null));
+            }
+            if (opt.isSubcommandOrGroup()) {
+                String nested = findModerationArg(opt.getOptions(), name);
+                if (nested != null) return nested;
+            }
+        }
+        return null;
+    }
+
+    private static String moderationLabel(String action) {
+        return switch (action) {
+            case "kick" -> "Kick";
+            case "ban" -> "Ban";
+            case "unban" -> "Unban";
+            case "mute" -> "Mute";
+            case "unmute" -> "Unmute";
+            case "whitelist_add" -> "Whitelist add";
+            case "whitelist_remove" -> "Whitelist remove";
+            default -> action;
+        };
+    }
+
+    private static String formatModerationResult(ModerationService.Result result, String label, String serverName) {
+        String icon = result.ok ? "✅" : "❌";
+        StringBuilder sb = new StringBuilder(icon).append(" **").append(label).append("**");
+        if (result.target != null && !result.target.isEmpty()) {
+            sb.append(" `").append(result.target).append("`");
+        }
+        sb.append(" on **").append(serverName).append("** — ").append(result.message);
+        sb.append("\nBackend: `").append(result.backend).append("`");
+        if (result.backendRecordId != null) {
+            sb.append(" · Backend record: `#").append(result.backendRecordId).append("`");
+        }
+        return sb.toString();
+    }
+
+    private void postModerationAudit(String actorId, String actorTag, String label,
+                                     ModerationService.Result result, String durationRaw) {
+        try {
+            String channelId = resolveModerationAuditChannel();
+            if (channelId == null || channelId.isEmpty()) {
+                Viscord.LOGGER.warn("[Discord] No moderation audit channel configured; audit embed skipped");
+                return;
+            }
+            com.google.gson.JsonObject embed = new com.google.gson.JsonObject();
+            embed.addProperty("title", (result.ok ? "🛡️ " : "⚠️ ") + label + " — "
+                    + (result.target == null ? ViscordConfigToml.Server.NAME.get() : result.target));
+            int color;
+            if (!result.ok) color = 0xdc2626;
+            else color = switch (result.action) {
+                case "ban" -> 0xdc2626;
+                case "kick" -> 0xef4444;
+                case "mute" -> 0xf97316;
+                case "unmute", "whitelist_add", "whitelist_remove" -> 0x22c55e;
+                case "unban" -> 0x60a5fa;
+                default -> 0x64748b;
+            };
+            embed.addProperty("color", color);
+            com.google.gson.JsonArray fields = new com.google.gson.JsonArray();
+            addModerationAuditField(fields, "Who", "<@" + actorId + "> (" + actorTag + ")", true);
+            addModerationAuditField(fields, "Action", label, true);
+            addModerationAuditField(fields, "Server", ViscordConfigToml.Server.NAME.get(), true);
+            addModerationAuditField(fields, "Target", result.target == null ? "—" : result.target, true);
+            addModerationAuditField(fields, "Reason", result.reason == null ? "—" : result.reason, false);
+            addModerationAuditField(fields, "Result", (result.ok ? "✅ " : "❌ ") + result.message, false);
+            addModerationAuditField(fields, "Backend", result.backend == null ? "—" : result.backend, true);
+            addModerationAuditField(fields, "Backend record",
+                    result.backendRecordId == null ? "—" : "#" + result.backendRecordId, true);
+            if (durationRaw != null && !durationRaw.isBlank()) {
+                addModerationAuditField(fields, "Duration", durationRaw, true);
+            }
+            embed.add("fields", fields);
+            com.google.gson.JsonObject footer = new com.google.gson.JsonObject();
+            footer.addProperty("text", "Viscord staff moderation audit");
+            embed.add("footer", footer);
+            discordPlatform.getBotClient().sendEmbed(channelId, embed).whenComplete((msg, error) -> {
+                if (error != null) Viscord.LOGGER.error("[Discord] Failed to post moderation audit embed", error);
+            });
+        } catch (Exception e) {
+            Viscord.LOGGER.error("[Discord] Failed to build moderation audit embed", e);
+        }
+    }
+
+    private static void addModerationAuditField(com.google.gson.JsonArray fields, String name, String value, boolean inline) {
+        com.google.gson.JsonObject field = new com.google.gson.JsonObject();
+        field.addProperty("name", name);
+        field.addProperty("value", value);
+        field.addProperty("inline", inline);
+        fields.add(field);
+    }
+
+    private String resolveModerationAuditChannel() {
+        String configured = ViscordConfigToml.Moderation.AUDIT_CHANNEL_ID.get();
+        if (configured != null && !configured.isBlank()) return configured.trim();
+        String main = ViscordConfigToml.Discord.CHANNEL_ID.get();
+        if (main == null) return null;
+        for (String piece : main.split(",")) {
+            if (!piece.trim().isEmpty()) return piece.trim();
+        }
+        return null;
     }
 
     private void respondEphemeral(SlashCommandInteraction interaction, String content) {

@@ -37,6 +37,7 @@ public class BotClient {
     private String channelId;
     private Consumer<MessageCreateEvent> messageHandler;
     private Consumer<SlashCommandCreateEvent> slashCommandHandler;
+    private Consumer<org.javacord.api.event.interaction.ButtonClickEvent> buttonClickHandler;
 
     public BotClient() {
         // Initialize in disconnected state
@@ -48,6 +49,10 @@ public class BotClient {
 
     public void setSlashCommandHandler(Consumer<SlashCommandCreateEvent> handler) {
         this.slashCommandHandler = handler;
+    }
+
+    public void setButtonClickHandler(Consumer<org.javacord.api.event.interaction.ButtonClickEvent> handler) {
+        this.buttonClickHandler = handler;
     }
 
     public CompletableFuture<Void> connect(String token, String channelId) {
@@ -106,6 +111,12 @@ public class BotClient {
         api.addSlashCommandCreateListener(event -> {
             if (slashCommandHandler != null) {
                 slashCommandHandler.accept(event);
+            }
+        });
+
+        api.addButtonClickListener(event -> {
+            if (buttonClickHandler != null) {
+                buttonClickHandler.accept(event);
             }
         });
 
@@ -184,10 +195,10 @@ public class BotClient {
                             .setDescription(definition.description())
                             .setEnabledInDms(false)
                             .setSlashCommandOptions(definition.options());
-                    if (definition.administratorOnly()) {
-                        updater.setDefaultEnabledForPermissions(org.javacord.api.entity.permission.PermissionType.ADMINISTRATOR);
-                    } else {
-                        updater.setDefaultEnabledForEveryone();
+                    switch (definition.tier()) {
+                        case ADMIN -> updater.setDefaultEnabledForPermissions(org.javacord.api.entity.permission.PermissionType.ADMINISTRATOR);
+                        case STAFF -> updater.setDefaultEnabledForPermissions(org.javacord.api.entity.permission.PermissionType.MANAGE_MESSAGES);
+                        case EVERYONE -> updater.setDefaultEnabledForEveryone();
                     }
                     operations.add(updater.updateForServer(server));
                 } else if (current == null && !foreignNames.contains(definition.name())) {

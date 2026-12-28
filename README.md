@@ -7,7 +7,7 @@
 
 **Viscord** is a server-side bidirectional chat-integration mod that bridges your Minecraft server to Discord, Fluxer, or both at once. Players do **not** need to install the mod.
 
-> **Current embedded mod version:** `5.2.0` (stable release) · **Common repository line:** `2.0.0`. Viscord's historical `v2.0.0` release remains unchanged.
+> **Current embedded mod version:** `5.3.0` (stable release) · **Common repository line:** `2.0.0`. Viscord's historical `v2.0.0` release remains unchanged.
 >
 > 📖 **Full documentation:** see [`docs/`](docs/README.md) for navigable guides — getting started, configuration reference, platform setup, account linking, multi-server, performance/threading internals, security model, troubleshooting, architecture, build instructions, and the [`2.0.0` common-generation repository contract](docs/COMMON-V2-REPOSITORY.md).
 
@@ -22,6 +22,7 @@
 - **Multi-server support**: unique prefixes + trusted bot allowlist for cross-server relay
 - **Account linking**: secure 6-digit code system tying Minecraft UUIDs to Discord IDs (SecureRandom, atomic bind)
 - **Per-player preferences**: each player can toggle Discord chat, events, and system messages
+- **Discord staff moderation (per-server)**: `/kick`, `/ban` (Confirm/Cancel), `/unban`, `/mute`, `/unmute`, `/whitelist add|remove`, `/players`, `/status` with role tiers, staff-channel audit embeds and VSU / FTB Essentials / vanilla backends — no Vonix web app required
 - **Hot reload**: `/viscord reload` re-reads config without a server restart
 - **Fully asynchronous**: bounded thread pool, scheduled status coalescing — never blocks the tick loop
 - **Server-side only**: clients connect to a vanilla server without modification — no client install required
@@ -55,6 +56,19 @@ invite_url  = "https://discord.gg/your-invite"   # optional
 [server]
 prefix = "[MC]"
 name   = "My Server"
+```
+
+
+Optional Discord staff moderation settings (enabled by default once the bot is
+connected; see `docs/MODERATION.md`):
+
+```toml
+[moderation]
+enabled = true
+staff_role_ids = ""        # extra role IDs for /players, /status
+admin_role_ids = ""        # extra role IDs for kick/ban/mute/etc.
+audit_channel_id = ""      # staff audit channel; empty = discord.channel_id
+command_channel_ids = ""   # extra allowed command channels
 ```
 
 ### 3. Platform Setup

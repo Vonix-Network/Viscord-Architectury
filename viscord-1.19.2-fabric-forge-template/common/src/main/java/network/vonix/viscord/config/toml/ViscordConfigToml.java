@@ -111,6 +111,17 @@ public class ViscordConfigToml {
         public static final ConfigValue<Integer> HOME_GLOBAL_PER_MIN     = new ConfigValue<>("discord_rate_limit.home_global_per_min", 20);
     }
 
+
+    // ==================== MODERATION SECTION ====================
+    public static class Moderation {
+        public static final ConfigValue<Boolean> ENABLED = new ConfigValue<>("moderation.enabled", true);
+        public static final ConfigValue<String> STAFF_ROLE_IDS = new ConfigValue<>("moderation.staff_role_ids", "");
+        public static final ConfigValue<String> ADMIN_ROLE_IDS = new ConfigValue<>("moderation.admin_role_ids", "");
+        public static final ConfigValue<String> AUDIT_CHANNEL_ID = new ConfigValue<>("moderation.audit_channel_id", "");
+        public static final ConfigValue<String> COMMAND_CHANNEL_IDS = new ConfigValue<>("moderation.command_channel_ids", "");
+        public static final ConfigValue<Integer> CONFIRM_TTL_SECONDS = new ConfigValue<>("moderation.confirm_ttl_seconds", 600);
+    }
+
     // ==================== CONFIG VALUE HELPER CLASS ====================
     /**
      * Typed configuration value wrapper.

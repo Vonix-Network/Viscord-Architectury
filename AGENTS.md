@@ -5,11 +5,11 @@
 - **Repository:** `Vonix-Network/Viscord-Architectury`
 - **Canonical checkout for this candidate:** `/root/work/mod-v2-common-migration-20260825/candidates-r14/viscord`
 - **Default branch:** `main`
-- **Project release:** **`5.2.0`**
+- **Project release:** **`5.3.0`**
 - **Common-generation lineage:** begins at `2.0.0`; Viscord's current project release is independent of that common-line label
 - **Project role:** server-side Minecraft bridge for Discord, Fluxer, and bidirectional chat integration
 
-This is one repository containing every supported Minecraft/loader lane. Project release numbers are not synchronized with VSU or VonixGuardian. Only the lanes within this Viscord repository share `5.2.0`.
+This is one repository containing every supported Minecraft/loader lane. Project release numbers are not synchronized with VSU or VonixGuardian. Only the lanes within this Viscord repository share `5.3.0`.
 
 ## Read first
 
@@ -41,9 +41,9 @@ The first four lanes are Architectury projects with a shared `common/` source se
 
 ## Version contract
 
-- Every Viscord lane uses the same embedded release version: **`5.2.0`**.
+- Every Viscord lane uses the same embedded release version: **`5.3.0`**.
 - The release tag and GitHub release title are **`v5.2.0`**.
-- `5.2.0` is independent of VSU `2.0.0` and VonixGuardian `2.0.0`.
+- `5.3.0` is independent of VSU `2.0.0` and VonixGuardian `2.0.0`.
 - Historical Viscord tags/releases, including `v2.0.0` and the `4.x.x` line, remain immutable.
 - Keep root/lane `gradle.properties`, generated loader metadata, tests, README, docs, and changelog aligned.
 
@@ -111,7 +111,7 @@ Static CI evidence is not live Minecraft runtime proof. Record runtime activatio
 The README/docs must state:
 
 - the nine target directories and thirteen loader cells;
-- the independent `5.2.0` Viscord release identity;
+- the independent `5.3.0` Viscord release identity;
 - the common-generation origin at `2.0.0` without claiming cross-project version linkage;
 - the server-side-only installation model;
 - the `MessageBuilderBase` shaded-class regression gate;
@@ -139,7 +139,7 @@ Historical `4.2.0`/`4.2.2` text belongs in historical changelog sections and mus
 ## Release procedure
 
 1. Verify `main`, remote identity, existing tags/releases, and current candidate commit.
-2. Confirm every lane embeds `5.2.0`.
+2. Confirm every lane embeds `5.3.0`.
 3. Push the exact default-branch commit without force.
 4. Run build-only CI and require 13/13 success, including the `MessageBuilderBase` archive gate where applicable.
 5. Push only `v5.2.0`.
@@ -162,9 +162,9 @@ Stop on:
 
 ## Completion checklist
 
-- [ ] Root AGENTS, README, docs, and changelog agree on Viscord `5.2.0`.
+- [ ] Root AGENTS, README, docs, and changelog agree on Viscord `5.3.0`.
 - [ ] All nine target directories remain in this repository.
-- [ ] All thirteen loader cells embed `5.2.0`.
+- [ ] All thirteen loader cells embed `5.3.0`.
 - [ ] 1.21.1 core mapping is present and loader adapters compile.
 - [ ] 26.x targets have no duplicate vendored core contract.
 - [ ] `MessageBuilderBase.class` archive gate passes for every shaded loader JAR.

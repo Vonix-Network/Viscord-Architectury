@@ -113,6 +113,20 @@ Fluxer connects over **WebSocket Gateway** — **no port forwarding required**.
 | `enabled` | bool | `true` | Set the bot's "Playing" / custom status text. |
 | `format` | string | `"Online: {online}/{max}"` | Status format. Placeholders: `{online}`, `{max}`. Updates are coalesced — see [performance.md](performance.md). |
 
+## `[moderation]`
+
+Per-server Discord staff moderation. Each server's Viscord instance uses its
+own bot connection; no web app is involved. See [MODERATION.md](MODERATION.md).
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `enabled` | bool | `true` | Enable the moderation slash commands (`/kick`, `/ban`, `/unban`, `/mute`, `/unmute`, `/whitelist`, `/players`, `/status`). |
+| `staff_role_ids` | string | `""` | Comma-separated Discord role IDs for read-only staff commands. Administrator, guild owner and Manage Messages always pass. |
+| `admin_role_ids` | string | `""` | Comma-separated Discord role IDs for player moderation. Administrator and guild owner always pass. |
+| `audit_channel_id` | string | `""` | Discord channel ID for the staff moderation audit embeds. Empty uses the first `discord.channel_id`. |
+| `command_channel_ids` | string | `""` | Extra comma-separated channels where moderation commands are accepted, in addition to `discord.channel_id`. |
+| `confirm_ttl_seconds` | int | `600` | Lifetime of `/ban` Confirm/Cancel buttons (30–3600 s). |
+
 ## `[account_linking]`
 
 | Key | Type | Default | Range | Description |

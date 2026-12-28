@@ -16,7 +16,7 @@ The mod is built on [Architectury](https://github.com/architectury/architectury-
 | `viscord-26.3-fabric/` | 26.3 | Fabric |
 | `viscord-26.3-neoforge/` | 26.3 | NeoForge |
 
-Current embedded version: **`5.2.0`** (stable release). Common repository line: **`2.0.0`**. See [the common-generation repository contract](COMMON-V2-REPOSITORY.md).
+Current embedded version: **`5.3.0`** (stable release). Common repository line: **`2.0.0`**. See [the common-generation repository contract](COMMON-V2-REPOSITORY.md).
 
 ---
 
@@ -33,6 +33,7 @@ Current embedded version: **`5.2.0`** (stable release). Common repository line: 
 - [**Tridirectional bridging**](platforms/tridirectional.md) — Discord ↔ Fluxer ↔ Minecraft, source tagging, echo prevention.
 
 ### Operations
+- [**Staff Moderation**](MODERATION.md) — Discord `/kick`, `/ban`, `/mute`, `/whitelist`… per-server with role tiers, audit log and VSU/Essentials/vanilla backends.
 - [**Commands**](commands.md) — every in-game command, every Discord-side trigger, permission levels.
 - [**Account Linking**](account-linking.md) — the 6-digit `/link` flow, security model, atomic bind.
 - [**Multi-Server Setup**](multi-server.md) — running Viscord on multiple MC servers that share a Discord channel.

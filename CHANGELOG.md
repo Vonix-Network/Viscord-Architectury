@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.3.0] - 2026-12-28
+
+### Added
+- **Discord-native Minecraft staff moderation (per-server, no web app).** Each Viscord instance now registers and handles typed Discord slash commands for the server it runs on: `/kick`, `/ban` (Confirm/Cancel buttons), `/unban`, `/mute`, `/unmute`, `/whitelist add|remove`, `/players`, and `/status` (extended with moderation backend/capabilities). The Viscord bot that receives the interaction executes the action in-server, so any server owner who installs Viscord gets Discord admin commands with no Vonix web app, relay or shared API in the path.
+- **Role tiers enforced in the handler:** `/players` and `/status` are staff (guild owner, Administrator, Manage Messages, `moderation.staff_role_ids`/`admin_role_ids`); player moderation is Admin+ (guild owner, Administrator, `moderation.admin_role_ids`). Server control (restart/stop) is not included.
+- **Staff audit log:** every moderation action (success or failure) posts an embed to `moderation.audit_channel_id` (fallback: first `discord.channel_id`) with who, action, server, target, reason, result, backend and backend record id.
+- **In-server backend abstraction:** `vsu` (Vonix Server Utilities `PunishmentService`, record verified before success), `ftb_essentials` / `essentials_commands` (FTB Essentials or similar Essentials-style mute/unmute), and `vanilla` fallback (ban/kick/pardon/whitelist; mute unsupported). Backend is detected per server and shown in `/status` and `/players`.
+- **`[moderation]` TOML section:** `enabled`, `staff_role_ids`, `admin_role_ids`, `audit_channel_id`, `command_channel_ids`, `confirm_ttl_seconds`.
+- Typed, validated actions only — no raw console passthrough.
+
+### Changed
+- `/status` is now staff-tier (previously administrator-only visibility/handler) and reports the moderation backend and capabilities.
+- `/players` added; existing `/list` remains unchanged.
+- Native command registration applies tier visibility via Discord default permissions (Manage Messages for staff commands, Administrator for moderation commands); the handler enforces the exact tiers and configured role IDs.
+
+### Tests
+- Expanded native command-definition contract tests and added moderation logic tests (duration parsing, reason cleanup, role tiers, command surface/parent options).
+
+### Release scope
+- All thirteen supported loader cells rebuilt at `5.3.0`: 1.18.2 Fabric/Forge, 1.19.2 Fabric/Forge, 1.20.1 Fabric/Forge, 1.21.1 Fabric/NeoForge, 26.1.2 NeoForge, 26.2 Fabric/NeoForge, and 26.3 Fabric/NeoForge.
+- No live server deployment or restart is included in this release.
+
 ## [5.2.2] - 2026-12-08
 
 ### Fixed

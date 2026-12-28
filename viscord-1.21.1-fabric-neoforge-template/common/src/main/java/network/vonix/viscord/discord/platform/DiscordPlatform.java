@@ -36,12 +36,17 @@ public class DiscordPlatform {
         void onCommand(SlashCommandCreateEvent event);
     }
 
+    public interface ButtonClickListener {
+        void onClick(org.javacord.api.event.interaction.ButtonClickEvent event);
+    }
+
     private final BotClient botClient = new BotClient();
     private final WebhookClient webhookClient = new WebhookClient();
 
     private MinecraftServer server;
     private MessageListener messageListener;
     private SlashCommandListener slashCommandListener;
+    private ButtonClickListener buttonClickListener;
     private String eventChannelId;
     private boolean initialized = false;
 
@@ -55,6 +60,10 @@ public class DiscordPlatform {
 
     public void setSlashCommandListener(SlashCommandListener listener) {
         this.slashCommandListener = listener;
+    }
+
+    public void setButtonClickListener(ButtonClickListener listener) {
+        this.buttonClickListener = listener;
     }
 
     /**
@@ -83,6 +92,9 @@ public class DiscordPlatform {
         });
         botClient.setSlashCommandHandler(event -> {
             if (slashCommandListener != null) slashCommandListener.onCommand(event);
+        });
+        botClient.setButtonClickHandler(event -> {
+            if (buttonClickListener != null) buttonClickListener.onClick(event);
         });
 
         // Quiet Javacord's Components V2 packet warnings BEFORE connecting so the very

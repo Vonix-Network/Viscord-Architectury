@@ -20,14 +20,17 @@ class DiscordSlashCommandDefinitionsTest {
                 DiscordSlashCommandDefinitions.all().stream()
                         .collect(Collectors.toMap(DiscordSlashCommandDefinitions.Definition::name, definition -> definition));
 
-        assertEquals(List.of("link", "list", "home", "help", "status"),
+        assertEquals(List.of("link", "list", "home", "help", "status", "players", "kick", "ban", "unban", "mute", "unmute", "whitelist"),
                 DiscordSlashCommandDefinitions.all().stream()
                         .map(DiscordSlashCommandDefinitions.Definition::name)
                         .collect(Collectors.toList()));
-        assertEquals(5, definitions.size());
+        assertEquals(12, definitions.size());
         assertFalse(definitions.get("link").administratorOnly());
         assertFalse(definitions.get("home").administratorOnly());
-        assertTrue(definitions.get("status").administratorOnly());
+        assertEquals(DiscordSlashCommandDefinitions.Tier.STAFF, definitions.get("status").tier());
+        assertFalse(definitions.get("status").administratorOnly());
+        assertEquals(DiscordSlashCommandDefinitions.Tier.ADMIN, definitions.get("ban").tier());
+        assertEquals(DiscordSlashCommandDefinitions.Tier.STAFF, definitions.get("players").tier());
     }
 
     @Test

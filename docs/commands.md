@@ -51,9 +51,25 @@ Viscord registers these as native Discord application commands in the guild that
 | `/list` | Player | Show the current online-player list. |
 | `/home name` | Linked-account user | Safely dispatch the fixed Minecraft command `/home <name>` for the linked player. The home name is restricted to letters, numbers, `_`, and `-`; arbitrary command text is never accepted. |
 | `/help` | Player | Show the native Viscord command list. |
-| `/status` | Discord administrator | Show Viscord connection and Minecraft player status. |
+| `/status` | Staff | Show Viscord connection, Minecraft player status, moderation backend and capabilities. |
+| `/players` | Staff | List players online on this server and the active moderation backend. |
+| `/kick player reason` | Admin+ | Kick a player from this server (reason required). |
+| `/ban player reason [duration]` | Admin+ | Ban a player after an explicit Confirm/Cancel button confirmation; optional duration. |
+| `/unban player [reason]` | Admin+ | Lift the player's active ban. |
+| `/mute player reason [duration]` | Admin+ | Mute a player; optional duration. |
+| `/unmute player [reason]` | Admin+ | Lift the player's active mute. |
+| `/whitelist add player [reason]` | Admin+ | Add a player to the whitelist. |
+| `/whitelist remove player [reason]` | Admin+ | Remove a player from the whitelist. |
 
-Commands are restricted to the configured main Discord channel. `/link` replies ephemerally and still uses the existing code expiry and rate limits. `/home` requires the Discord user to be linked, the linked Minecraft player to be online, and runs with permission level 0 rather than as console/op.
+Staff = guild owner, Discord Administrator, Manage Messages, or configured
+`moderation.staff_role_ids`/`admin_role_ids`. Admin+ = guild owner, Discord
+Administrator, or configured `moderation.admin_role_ids`. Every moderation
+action is audited to `moderation.audit_channel_id` (or the main channel).
+See [MODERATION.md](MODERATION.md) for backend detection, validation and the
+per-server bot model.
+
+Commands are restricted to the configured main Discord channel (or channels in
+`moderation.command_channel_ids` for moderation commands). `/link` replies ephemerally and still uses the existing code expiry and rate limits. `/home` requires the Discord user to be linked, the linked Minecraft player to be online, and runs with permission level 0 rather than as console/op.
 
 ## Legacy Discord text triggers
 
